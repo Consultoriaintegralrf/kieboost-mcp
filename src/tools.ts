@@ -141,6 +141,70 @@ export const imageTools = {
     },
   },
 
+  // --- Seedream 5.0 Pro (ByteDance's current flagship — one of the most-used image models) ---
+  seedream_image: {
+    name: "seedream_image",
+    description:
+      "Generate and edit images using Seedream 5.0 Pro (ByteDance's current flagship image model, one of the most widely used on kie.ai). Text-to-image, or image-to-image editing with up to 10 reference images. Up to 2K resolution.",
+    model: "seedream/5-pro-text-to-image",
+    schema: {
+      prompt: z.string().min(3).max(5000).describe("Text prompt describing the image or edit"),
+      image_urls: z
+        .array(z.string().url())
+        .max(10)
+        .optional()
+        .describe("Reference image URLs for editing mode (up to 10, jpeg/png/webp, max 10MB each)"),
+      aspect_ratio: z
+        .enum(["1:1", "4:3", "3:4", "16:9", "9:16", "2:3", "3:2", "21:9"])
+        .default("1:1")
+        .describe("Aspect ratio"),
+      quality: z
+        .enum(["basic", "high"])
+        .default("basic")
+        .describe("basic = 1K images, high = 2K images"),
+      output_format: z.enum(["png", "jpeg"]).default("png").describe("Output format"),
+      nsfw_checker: z.boolean().default(false).describe("Enable content filtering"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      return { ...params };
+    },
+    getModel(params: Record<string, unknown>) {
+      const hasImage = Array.isArray(params.image_urls) && (params.image_urls as unknown[]).length > 0;
+      return hasImage ? "seedream/5-pro-image-to-image" : "seedream/5-pro-text-to-image";
+    },
+  },
+
+  // --- GPT Image 2 (OpenAI's current flagship image model via the Market endpoint) ---
+  gpt_image2: {
+    name: "gpt_image2",
+    description:
+      "Generate and edit images using GPT Image 2 (OpenAI's current flagship image model, distinct from the older dedicated openai_4o_image tool). Text-to-image, or image-to-image editing with up to 16 reference images. Up to 4K resolution.",
+    model: "gpt-image-2-text-to-image",
+    schema: {
+      prompt: z.string().min(1).max(20000).describe("Text prompt describing the image or edit"),
+      input_urls: z
+        .array(z.string().url())
+        .max(16)
+        .optional()
+        .describe("Reference image URLs for image-to-image editing (up to 16)"),
+      aspect_ratio: z
+        .enum([
+          "auto", "1:1", "3:2", "2:3", "4:3", "3:4", "5:4", "4:5",
+          "16:9", "9:16", "2:1", "1:2", "3:1", "1:3", "21:9", "9:21",
+        ])
+        .default("auto")
+        .describe("Aspect ratio. Note: 1:1 cannot use 4K, and 'auto' is limited to 1K"),
+      resolution: z.enum(["1K", "2K", "4K"]).optional().describe("Output resolution"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      return { ...params };
+    },
+    getModel(params: Record<string, unknown>) {
+      const hasImage = Array.isArray(params.input_urls) && (params.input_urls as unknown[]).length > 0;
+      return hasImage ? "gpt-image-2-image-to-image" : "gpt-image-2-text-to-image";
+    },
+  },
+
   // --- Google Imagen 4 ---
   google_imagen4: {
     name: "google_imagen4",
@@ -533,14 +597,30 @@ export const videoTools = {
         .enum(["16:9", "9:16", "1:1"])
         .default("16:9")
         .describe("Aspect ratio"),
+      mode: z
+        .enum(["std", "pro", "4K"])
+        .optional()
+        .describe("Kling 3.0 only: quality mode (default pro)"),
+      sound: z.boolean().optional().describe("Kling 3.0 only: generate audio"),
     },
     buildInput(params: Record<string, unknown>) {
-      return { ...params };
+      const { version, mode, sound, ...rest } = params as Record<string, unknown>;
+      const input: Record<string, unknown> = { ...rest };
+      if (version === "3.0") {
+        // kling-3.0/video expects image_urls (array), not image_url
+        if (input.image_url) {
+          input.image_urls = [input.image_url];
+          delete input.image_url;
+        }
+        if (mode) input.mode = mode;
+        if (sound !== undefined) input.sound = sound;
+      }
+      return input;
     },
     getModel(params: Record<string, unknown>) {
       const v = params.version || "2.6";
       const hasImage = !!params.image_url;
-      if (v === "3.0") return "kling-3.0";
+      if (v === "3.0") return "kling-3.0/video"; // FIXED: was bare "kling-3.0" (invalid model id)
       return hasImage
         ? `kling-${v}/image-to-video`
         : `kling-${v}/text-to-video`;
@@ -613,6 +693,205 @@ export const videoTools = {
     },
   },
 
+  // --- Kling V3 Turbo (fast/professional tier of Kling 3 — extremely popular) ---
+  kling_turbo_video: {
+    name: "kling_turbo_video",
+    description:
+      "Generate videos using Kling V3 Turbo, the fast/professional tier of Kling 3 and one of the most widely used video models on kie.ai. Text-to-video or image-to-video, up to 1080p.",
+    model: "kling/v3-turbo-text-to-video",
+    schema: {
+      prompt: z.string().max(2500).describe("Text prompt describing the video"),
+      image_url: z
+        .string()
+        .url()
+        .optional()
+        .describe("Image URL for image-to-video (jpeg/png, max 10MB)"),
+      duration: z
+        .enum(["3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15"])
+        .default("5")
+        .describe("Duration in seconds (3-15)"),
+      aspect_ratio: z
+        .enum(["1:1", "9:16", "16:9"])
+        .default("16:9")
+        .describe("Aspect ratio (text-to-video only)"),
+      resolution: z.enum(["720p", "1080p"]).default("720p").describe("Output resolution"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      const { image_url, ...rest } = params as Record<string, unknown>;
+      const input: Record<string, unknown> = { ...rest };
+      if (image_url) {
+        input.image_urls = [image_url];
+        delete input.aspect_ratio; // not used by the image-to-video variant
+      }
+      return input;
+    },
+    getModel(params: Record<string, unknown>) {
+      return params.image_url ? "kling/v3-turbo-image-to-video" : "kling/v3-turbo-text-to-video";
+    },
+  },
+
+  // --- PixVerse V6 (very popular, cost-efficient video model) ---
+  pixverse_video: {
+    name: "pixverse_video",
+    description:
+      "Generate videos using PixVerse V6, one of the most cost-efficient and widely used video models on kie.ai. Text-to-video or image-to-video (up to 2 reference images), with optional native audio and multi-clip generation.",
+    model: "pixverse-v6/text-to-video",
+    schema: {
+      prompt: z.string().min(3).max(5000).describe("Text prompt describing the video"),
+      image_urls: z
+        .array(z.string().url())
+        .max(2)
+        .optional()
+        .describe("Reference image URLs for image-to-video (up to 2, max 20MB each)"),
+      aspect_ratio: z
+        .enum(["16:9", "4:3", "1:1", "3:4", "9:16", "2:3", "3:2", "21:9"])
+        .default("16:9")
+        .describe("Aspect ratio (text-to-video only)"),
+      quality: z
+        .enum(["360p", "540p", "720p", "1080p"])
+        .default("720p")
+        .describe("Video quality"),
+      duration: z.number().int().min(1).max(15).default(5).describe("Duration in seconds"),
+      generate_audio_switch: z.boolean().default(false).describe("Generate native audio"),
+      generate_multi_clip_switch: z
+        .boolean()
+        .default(false)
+        .describe("Generate multiple clip variations"),
+      seed: z.number().int().min(0).max(2147483647).optional().describe("Random seed"),
+      template_id: z
+        .string()
+        .optional()
+        .describe("Predefined template ID (image-to-video only; overrides duration when set)"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      const { image_urls, ...rest } = params as Record<string, unknown>;
+      const input: Record<string, unknown> = { ...rest };
+      if (image_urls) {
+        input.image_urls = image_urls;
+        delete input.aspect_ratio; // text-to-video only field
+      } else {
+        delete input.template_id; // image-to-video only field
+      }
+      return input;
+    },
+    getModel(params: Record<string, unknown>) {
+      const hasImage = Array.isArray(params.image_urls) && (params.image_urls as unknown[]).length > 0;
+      return hasImage ? "pixverse-v6/image-to-video" : "pixverse-v6/text-to-video";
+    },
+  },
+
+  // --- Wan 2.7 (current-generation Wan model, more capable than the legacy 2.6 tool below) ---
+  wan27_video: {
+    name: "wan27_video",
+    description:
+      "Generate videos using Wan 2.7, the current-generation Wan model (more capable than the legacy wan_video 2.6 tool). Text-to-video, image-to-video (first/last frame), and video continuation, with audio-driving support.",
+    model: "wan/2-7-text-to-video",
+    schema: {
+      prompt: z.string().min(1).max(5000).describe("Text prompt describing the video"),
+      negative_prompt: z.string().max(500).optional().describe("What to avoid in the video"),
+      first_frame_url: z
+        .string()
+        .url()
+        .optional()
+        .describe("First frame image URL (switches to image-to-video mode)"),
+      last_frame_url: z.string().url().optional().describe("Last frame image URL"),
+      first_clip_url: z
+        .string()
+        .url()
+        .optional()
+        .describe("Video clip URL to continue from (video continuation mode)"),
+      audio_url: z.string().url().optional().describe("Custom audio URL (text-to-video mode)"),
+      driving_audio_url: z
+        .string()
+        .url()
+        .optional()
+        .describe("Driving audio URL (image-to-video mode)"),
+      resolution: z.enum(["720p", "1080p"]).default("1080p").describe("Output resolution"),
+      ratio: z
+        .enum(["16:9", "9:16", "1:1", "4:3", "3:4"])
+        .default("16:9")
+        .describe("Aspect ratio (text-to-video only)"),
+      duration: z.number().int().min(2).max(15).default(5).describe("Duration in seconds"),
+      prompt_extend: z.boolean().default(true).describe("Intelligent prompt rewriting"),
+      watermark: z.boolean().default(false).describe("Add AI-generated watermark"),
+      seed: z.number().int().min(0).max(2147483647).optional().describe("Random seed"),
+      nsfw_checker: z.boolean().default(false).describe("Enable content filtering"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      const isImageMode = !!(params.first_frame_url || params.last_frame_url || params.first_clip_url);
+      const input: Record<string, unknown> = { ...params };
+      if (isImageMode) {
+        delete input.ratio; // text-to-video only field
+        delete input.audio_url; // text-to-video only field
+      } else {
+        delete input.first_frame_url;
+        delete input.last_frame_url;
+        delete input.first_clip_url;
+        delete input.driving_audio_url;
+      }
+      return input;
+    },
+    getModel(params: Record<string, unknown>) {
+      const isImageMode = !!(params.first_frame_url || params.last_frame_url || params.first_clip_url);
+      return isImageMode ? "wan/2-7-image-to-video" : "wan/2-7-text-to-video";
+    },
+  },
+
+  // --- ByteDance Seedance 2.0 (current-gen model; distinct from legacy v1 lite/pro above) ---
+  bytedance_seedance2_video: {
+    name: "bytedance_seedance2_video",
+    description:
+      "Generate videos using ByteDance Seedance 2.0 (current-generation model). Supports first/last-frame control, up to 9 reference images, up to 3 reference videos/audio clips, native audio generation, and up to 4K/15s output.",
+    model: "bytedance/seedance-2",
+    schema: {
+      prompt: z
+        .string()
+        .min(3)
+        .max(20000)
+        .describe("Text prompt describing the video content"),
+      first_frame_url: z.string().url().optional().describe("Opening frame image URL"),
+      last_frame_url: z.string().url().optional().describe("Closing frame image URL"),
+      reference_image_urls: z
+        .array(z.string().url())
+        .max(9)
+        .optional()
+        .describe("Up to 9 reference images (jpeg/png/webp/bmp/tiff/gif)"),
+      reference_video_urls: z
+        .array(z.string().url())
+        .max(3)
+        .optional()
+        .describe("Up to 3 reference videos (mp4/mov, 480p-720p, 2-15s each)"),
+      reference_audio_urls: z
+        .array(z.string().url())
+        .max(3)
+        .optional()
+        .describe("Up to 3 reference audio clips (wav/mp3, 2-15s each)"),
+      generate_audio: z
+        .boolean()
+        .default(true)
+        .describe("Generate native audio for the video"),
+      resolution: z
+        .enum(["480p", "720p", "1080p", "4k"])
+        .default("720p")
+        .describe("Output resolution"),
+      aspect_ratio: z
+        .enum(["1:1", "4:3", "3:4", "16:9", "9:16", "21:9", "adaptive"])
+        .default("16:9")
+        .describe("Aspect ratio"),
+      duration: z
+        .number()
+        .int()
+        .min(4)
+        .max(15)
+        .default(5)
+        .describe("Duration in seconds (4-15)"),
+      nsfw_checker: z.boolean().default(false).describe("Enable content filtering"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      return { ...params };
+    },
+  },
+
   // --- Hailuo ---
   hailuo_video: {
     name: "hailuo_video",
@@ -669,41 +948,83 @@ export const videoTools = {
     },
   },
 
-  // --- Veo3 ---
+  // --- Veo3 (dedicated /veo/* API — NOT the generic Market createTask flow) ---
   veo3_generate_video: {
     name: "veo3_generate_video",
     description:
-      "Generate professional videos using Google Veo3. Text-to-video and image-to-video.",
-    model: "veo3/text-to-video",
+      "Generate professional videos using Google Veo3.1 (dedicated Veo API). Supports text-to-video, image-to-video, first-and-last-frame, and reference-to-video generation.",
+    model: "veo3",
+    isVeo3: true,
     schema: {
-      prompt: z.string().max(2000).describe("Text prompt"),
+      prompt: z.string().describe("Text prompt describing the video"),
       model: z
-        .enum(["veo3", "veo3_fast"])
-        .default("veo3")
-        .describe("veo3 (quality) or veo3_fast (cost-efficient)"),
-      aspectRatio: z
-        .enum(["16:9", "9:16", "Auto"])
-        .default("16:9")
-        .describe("Aspect ratio"),
+        .enum(["veo3", "veo3_fast", "veo3_lite"])
+        .default("veo3_fast")
+        .describe("veo3 (quality), veo3_fast (cost-efficient, default), veo3_lite (cheapest)"),
       imageUrls: z
         .array(z.string().url())
         .max(2)
         .optional()
-        .describe("Image URLs for image-to-video (1-2 images)"),
+        .describe("Reference image URLs for image-to-video / first-and-last-frame / reference-to-video modes"),
+      generationType: z
+        .enum(["TEXT_2_VIDEO", "FIRST_AND_LAST_FRAMES_2_VIDEO", "REFERENCE_2_VIDEO"])
+        .optional()
+        .describe("Generation mode to use when imageUrls is provided"),
+      aspect_ratio: z
+        .enum(["16:9", "9:16", "Auto"])
+        .default("16:9")
+        .describe("Aspect ratio"),
+      resolution: z
+        .enum(["720p", "1080p", "4k"])
+        .default("720p")
+        .describe("Output resolution"),
+      duration: z
+        .enum(["4", "6", "8"])
+        .default("8")
+        .describe("Duration in seconds"),
       enableTranslation: z
         .boolean()
-        .default(true)
-        .describe("Auto-translate to English"),
-      enableFallback: z
-        .boolean()
         .default(false)
-        .describe("Fallback on content policy failures"),
+        .describe("Auto-translate prompt to English"),
+      watermark: z.string().optional().describe("Watermark text"),
+    },
+    buildInput(params: Record<string, unknown>) {
+      const input: Record<string, unknown> = { prompt: params.prompt };
+      if (params.model) input.model = params.model;
+      if (params.imageUrls) input.imageUrls = params.imageUrls;
+      if (params.generationType) input.generationType = params.generationType;
+      if (params.aspect_ratio) input.aspect_ratio = params.aspect_ratio;
+      if (params.resolution) input.resolution = params.resolution;
+      if (params.duration) input.duration = Number(params.duration);
+      if (params.enableTranslation !== undefined)
+        input.enableTranslation = params.enableTranslation;
+      if (params.watermark) input.watermark = params.watermark;
+      return input;
+    },
+  },
+
+  // --- Veo3 Extend (dedicated /veo/extend) ---
+  veo3_extend_video: {
+    name: "veo3_extend_video",
+    description:
+      "Extend an existing Veo3-generated video with additional prompted content (dedicated Veo3 API). Requires the taskId from a prior veo3_generate_video call.",
+    model: "veo3/extend",
+    isVeo3Extend: true,
+    schema: {
+      taskId: z.string().describe("Task ID of the original Veo3 video generation"),
+      prompt: z.string().describe("Text prompt describing how to extend the video"),
+      model: z
+        .enum(["fast", "quality", "lite"])
+        .default("fast")
+        .describe("Extension generation mode"),
       seeds: z
         .number()
+        .int()
         .min(10000)
         .max(99999)
         .optional()
         .describe("Random seed"),
+      watermark: z.string().optional().describe("Watermark text"),
     },
     buildInput(params: Record<string, unknown>) {
       return { ...params };
@@ -898,24 +1219,37 @@ export const videoTools = {
     },
   },
 
-  // --- Runway Aleph ---
+  // --- Runway Aleph (dedicated /aleph/* API — video-to-video, distinct from /runway/generate) ---
   runway_aleph_video: {
     name: "runway_aleph_video",
     description:
-      "Generate videos using Runway Aleph. Uses separate Runway API endpoints.",
-    model: "runway",
+      "Video-to-video generation using Runway Aleph (dedicated Aleph API). Transforms an existing reference video according to a text prompt — this is NOT the same endpoint as the generic Runway text/image-to-video tool.",
+    model: "aleph",
+    isAleph: true,
     schema: {
-      prompt: z.string().describe("Text prompt"),
-      image_url: z.string().url().optional().describe("Input image URL"),
-      duration: z
-        .enum(["5", "10"])
-        .default("5")
-        .describe("Video duration in seconds"),
+      prompt: z
+        .string()
+        .describe("Descriptive text guiding the transformation — be specific about subject, action, style, and setting"),
+      videoUrl: z.string().url().describe("Reference video URL to base the video-to-video generation on"),
+      referenceImage: z
+        .string()
+        .url()
+        .optional()
+        .describe("Optional reference image URL to influence output style or content"),
+      aspectRatio: z
+        .enum(["16:9", "9:16", "4:3", "3:4", "1:1", "21:9"])
+        .optional()
+        .describe("Output aspect ratio"),
+      waterMark: z.string().optional().describe("Watermark text (empty string = none)"),
+      uploadCn: z
+        .boolean()
+        .optional()
+        .describe("Upload destination: true = Alibaba Cloud OSS, false = R2 (default)"),
+      seed: z.number().int().optional().describe("Random seed for reproducible generation"),
     },
     buildInput(params: Record<string, unknown>) {
       return { ...params };
     },
-    isRunway: true,
   },
 
   // --- InfiniTalk Lip Sync ---
@@ -1031,26 +1365,38 @@ export const utilityTools = {
     schema: {
       task_id: z.string().describe("Task ID to check"),
       source: z
-        .enum(["auto", "common", "gpt4o"])
+        .enum(["auto", "common", "gpt4o", "veo3", "aleph"])
         .default("auto")
-        .describe("Which API endpoint to query. Use 'auto' to detect from task ID format, or specify explicitly for GPT-4o and other dedicated endpoints."),
+        .describe("Which API endpoint to query. Use 'auto' to detect from task ID format, or specify explicitly for GPT-4o, Veo3, and Runway Aleph, which use dedicated endpoints rather than the generic Market status endpoint."),
     },
   },
 
-  list_tasks: {
-    name: "list_tasks",
-    description: "List recent generation tasks with their status.",
+  get_veo3_1080p_video: {
+    name: "get_veo3_1080p_video",
+    description:
+      "Get the 1080p version of a completed Veo3 video (16:9 aspect ratio only). Call after get_task_status (source='veo3') shows success.",
     schema: {
-      limit: z
-        .number()
-        .min(1)
-        .max(100)
-        .default(20)
-        .describe("Max tasks to return"),
-      status: z
-        .enum(["pending", "processing", "completed", "failed"])
-        .optional()
-        .describe("Filter by status"),
+      task_id: z.string().describe("Veo3 task ID"),
+      index: z.number().int().min(0).optional().describe("Video index, if multiple were generated"),
+    },
+  },
+
+  get_veo3_4k_video: {
+    name: "get_veo3_4k_video",
+    description:
+      "Get the 4K version of a completed Veo3 video. Call after get_task_status (source='veo3') shows success.",
+    schema: {
+      task_id: z.string().describe("Veo3 task ID"),
+      index: z.number().int().min(0).optional().describe("Video index, if multiple were generated"),
+    },
+  },
+
+  get_download_url: {
+    name: "get_download_url",
+    description:
+      "Convert a kie.ai-generated file URL into a temporary direct-download URL (valid 20 minutes). Only works for URLs kie.ai itself generated — external URLs return an error.",
+    schema: {
+      url: z.string().url().describe("A kie.ai-generated file URL (image/video/audio) to get a direct download link for"),
     },
   },
 

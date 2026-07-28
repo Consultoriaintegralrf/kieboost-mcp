@@ -41,7 +41,7 @@ export interface TaskStatusResponse {
 export interface CreditResponse {
   code: number;
   msg: string;
-  data: { credit: number };
+  data: number; // plain integer per docs.kie.ai/common-api/get-account-credits.md, NOT { credit }
 }
 
 export async function createTask(
@@ -153,6 +153,151 @@ export async function gpt4oImageGetStatus(
   }
 
   return res.json() as Promise<TaskStatusResponse>;
+}
+
+// Veo3 dedicated endpoints (NOT routed through the generic /jobs/createTask flow)
+export async function veo3Generate(
+  input: Record<string, unknown>
+): Promise<CreateTaskResponse> {
+  const res = await fetch(`${BASE_URL}/veo/generate`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(input),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Veo3 API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<CreateTaskResponse>;
+}
+
+export async function veo3GetRecordInfo(
+  taskId: string
+): Promise<TaskStatusResponse> {
+  const res = await fetch(
+    `${BASE_URL}/veo/record-info?taskId=${encodeURIComponent(taskId)}`,
+    { headers: headers() }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Veo3 API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<TaskStatusResponse>;
+}
+
+export async function veo3Get1080p(
+  taskId: string,
+  index?: number
+): Promise<{ code: number; msg: string; data: unknown }> {
+  const params = new URLSearchParams({ taskId });
+  if (index !== undefined) params.set("index", String(index));
+
+  const res = await fetch(`${BASE_URL}/veo/get-1080p-video?${params.toString()}`, {
+    headers: headers(),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Veo3 API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<{ code: number; msg: string; data: unknown }>;
+}
+
+export async function veo3Get4k(
+  taskId: string,
+  index?: number,
+  callBackUrl?: string
+): Promise<{ code: number; msg: string; data: unknown }> {
+  const body: Record<string, unknown> = { taskId };
+  if (index !== undefined) body.index = index;
+  if (callBackUrl) body.callBackUrl = callBackUrl;
+
+  const res = await fetch(`${BASE_URL}/veo/get-4k-video`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Veo3 API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<{ code: number; msg: string; data: unknown }>;
+}
+
+export async function veo3Extend(
+  input: Record<string, unknown>
+): Promise<CreateTaskResponse> {
+  const res = await fetch(`${BASE_URL}/veo/extend`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(input),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Veo3 API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<CreateTaskResponse>;
+}
+
+// Runway Aleph dedicated endpoints (video-to-video; separate from /runway/generate)
+export async function alephGenerate(
+  input: Record<string, unknown>
+): Promise<CreateTaskResponse> {
+  const res = await fetch(`${BASE_URL}/aleph/generate`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify(input),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Aleph API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<CreateTaskResponse>;
+}
+
+export async function alephGetRecordInfo(
+  taskId: string
+): Promise<TaskStatusResponse> {
+  const res = await fetch(
+    `${BASE_URL}/aleph/record-info?taskId=${encodeURIComponent(taskId)}`,
+    { headers: headers() }
+  );
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Aleph API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<TaskStatusResponse>;
+}
+
+// Common API: convert a kie.ai file URL into a temporary direct-download link
+export async function getDownloadUrl(
+  url: string
+): Promise<{ code: number; msg: string; data: string }> {
+  const res = await fetch(`${BASE_URL}/common/download-url`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ url }),
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Kie.ai Common API error ${res.status}: ${text}`);
+  }
+
+  return res.json() as Promise<{ code: number; msg: string; data: string }>;
 }
 
 // Runway-specific endpoints

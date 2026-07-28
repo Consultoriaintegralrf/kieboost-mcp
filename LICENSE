@@ -1,0 +1,23 @@
+Copyright (c) 2026 RF Consultoría Integral. Todos los derechos reservados.
+
+Este repositorio y todo su contenido (incluyendo, sin limitarse a, el código
+fuente en src/, la documentación y la configuración de build) es propiedad
+de RF Consultoría Integral.
+
+Queda prohibida la reproducción, distribución, modificación, sublicencia o uso
+comercial total o parcial de este contenido sin autorización previa y por
+escrito de RF Consultoría Integral.
+
+Se permite consultar el código como referencia pública. Cualquier otro uso
+requiere permiso expreso del titular de los derechos.
+
+---
+
+Este proyecto es un fork ampliamente reescrito del repositorio original
+"kie-ai-mcp" (https://github.com/neokahu/kie-ai-mcp, MIT), utilizado como
+base estructural del servidor MCP. RF Consultoría Integral reconoce dicha
+autoría original y reclama derechos sobre el desarrollo, corrección de
+errores, nuevas integraciones de modelos y documentación añadidos en este
+repositorio.
+
+Contacto: consultoriarf83@gmail.com

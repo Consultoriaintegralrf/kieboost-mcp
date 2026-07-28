@@ -2,7 +2,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createTask, getTaskStatus, getCredit, waitForTask, runwayGenerate, gpt4oImageGenerate, gpt4oImageGetStatus } from "./api.js";
+import { createTask, getTaskStatus, getCredit, waitForTask, runwayGenerate, gpt4oImageGenerate, gpt4oImageGetStatus, veo3Generate, veo3GetRecordInfo, veo3Get1080p, veo3Get4k, veo3Extend, alephGenerate, alephGetRecordInfo, getDownloadUrl } from "./api.js";
 import { imageTools, videoTools, audioTools, utilityTools, z } from "./tools.js";
 
 const server = new McpServer({
@@ -69,9 +69,11 @@ function formatTaskStatus(data: Record<string, unknown>): string {
   // Handle dedicated endpoint success (response object or resultInfoJson)
   if (state === "success" && data.response) {
     const resp = data.response as Record<string, unknown>;
-    // GPT-4o returns resultUrls (array), others return resultImageUrl (string)
+    // GPT-4o/Veo3 return resultUrls (array); Aleph returns resultVideoUrl (string); others return resultImageUrl (string)
     if (Array.isArray(resp.resultUrls)) {
       result.result_urls = resp.resultUrls;
+    } else if (resp.resultVideoUrl) {
+      result.result_urls = [resp.resultVideoUrl];
     } else {
       result.result_urls = [resp.resultImageUrl].filter(Boolean);
     }
@@ -136,6 +138,9 @@ type ToolDef = {
   getModel?: (params: Record<string, unknown>) => string;
   isRunway?: boolean;
   isGpt4o?: boolean;
+  isVeo3?: boolean;
+  isVeo3Extend?: boolean;
+  isAleph?: boolean;
 };
 
 const allGenerationTools: ToolDef[] = [
@@ -171,9 +176,18 @@ for (const tool of allGenerationTools) {
       let response;
       if (tool.isRunway) {
         response = await runwayGenerate(input);
+      } else if (tool.isAleph) {
+        if (cbUrl) (input as Record<string, unknown>).callBackUrl = cbUrl;
+        response = await alephGenerate(input);
       } else if (tool.isGpt4o) {
         if (cbUrl) (input as Record<string, unknown>).callBackUrl = cbUrl;
         response = await gpt4oImageGenerate(input);
+      } else if (tool.isVeo3) {
+        if (cbUrl) (input as Record<string, unknown>).callBackUrl = cbUrl;
+        response = await veo3Generate(input);
+      } else if (tool.isVeo3Extend) {
+        if (cbUrl) (input as Record<string, unknown>).callBackUrl = cbUrl;
+        response = await veo3Extend(input);
       } else {
         response = await createTask(model, input, cbUrl);
       }
@@ -229,6 +243,10 @@ server.tool(
       let response;
       if (source === "gpt4o") {
         response = await gpt4oImageGetStatus(taskId);
+      } else if (source === "veo3") {
+        response = await veo3GetRecordInfo(taskId);
+      } else if (source === "aleph") {
+        response = await alephGetRecordInfo(taskId);
       } else {
         response = await getTaskStatus(taskId);
       }
@@ -263,6 +281,102 @@ server.tool(
 );
 
 server.tool(
+  "get_veo3_1080p_video",
+  utilityTools.get_veo3_1080p_video.description,
+  utilityTools.get_veo3_1080p_video.schema,
+  async (params) => {
+    try {
+      const response = await veo3Get1080p(
+        params.task_id as string,
+        params.index as number | undefined
+      );
+      if (response.code !== 200) {
+        return {
+          content: [{ type: "text" as const, text: `Error: ${response.msg}` }],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(response.data) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_veo3_4k_video",
+  utilityTools.get_veo3_4k_video.description,
+  utilityTools.get_veo3_4k_video.schema,
+  async (params) => {
+    try {
+      const response = await veo3Get4k(
+        params.task_id as string,
+        params.index as number | undefined
+      );
+      if (response.code !== 200) {
+        return {
+          content: [{ type: "text" as const, text: `Error: ${response.msg}` }],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify(response.data) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
+  "get_download_url",
+  utilityTools.get_download_url.description,
+  utilityTools.get_download_url.schema,
+  async (params) => {
+    try {
+      const response = await getDownloadUrl(params.url as string);
+      if (response.code !== 200) {
+        return {
+          content: [{ type: "text" as const, text: `Error: ${response.msg}` }],
+          isError: true,
+        };
+      }
+      return {
+        content: [{ type: "text" as const, text: JSON.stringify({ download_url: response.data }) }],
+      };
+    } catch (error) {
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: `Error: ${error instanceof Error ? error.message : String(error)}`,
+          },
+        ],
+        isError: true,
+      };
+    }
+  }
+);
+
+server.tool(
   "get_credit_balance",
   utilityTools.get_credit_balance.description,
   utilityTools.get_credit_balance.schema,
@@ -274,7 +388,7 @@ server.tool(
           {
             type: "text" as const,
             text: JSON.stringify({
-              credit_balance: response.data.credit,
+              credit_balance: response.data,
               note: "Credits are in Kie.ai credit units",
             }),
           },
