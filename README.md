@@ -1,6 +1,8 @@
-# kie-ai-mcp (RF Consultoría Integral edition)
+# ⚡ kieboost-mcp
 
 Servidor MCP (Model Context Protocol) que conecta Claude (o cualquier cliente MCP) con la API de [kie.ai](https://kie.ai) — acceso unificado a más de 30 modelos de IA para generación de imagen, video y audio, todo bajo un mismo servidor y un mismo API key.
+
+> El paquete npm y el binario local se siguen llamando `kie-ai-mcp` — `kieboost-mcp` es el nombre de este repositorio.
 
 Este repositorio es un **fork ampliamente reescrito** del proyecto original [`neokahu/kie-ai-mcp`](https://github.com/neokahu/kie-ai-mcp) (v1.0.0, MIT). La estructura base del servidor (protocolo MCP, patrón de tools) viene de ahí; **todo el desarrollo posterior — corrección de bugs reales, incorporación de los modelos flagship más usados, reescritura de la lógica de enrutamiento de Veo3/Aleph, y esta documentación — es autoría y desarrollo de RF Consultoría Integral.**
 
@@ -47,7 +49,7 @@ El repositorio original tenía varios problemas reales, verificados contra la do
 ### Instalación
 
 ```bash
-git clone https://github.com/Consultoriaintegralrf/kie-ai-mcp.git
+git clone https://github.com/Consultoriaintegralrf/kieboost-mcp.git kie-ai-mcp
 cd kie-ai-mcp
 npm install
 npm run build
